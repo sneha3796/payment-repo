@@ -1,0 +1,280 @@
+openapi: "3.1.0"
+info:
+  title: "Accounts API"
+  version: "1.0.0"
+  description: "All accounts use a single currency. Amounts and balances are integers in its minor unit. For example, 2500 represents 25.00 in a currency with two decimal places."
+paths:
+  /accounts:
+    post:
+      operationId: "createAccount"
+      summary: "Create an account with a zero balance"
+      responses:
+        "201":
+          description: "Account created"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Account"
+              examples:
+                created:
+                  value:
+                    accountId: "b54be8e0-91c6-4d9c-bc02-da002dfabf41"
+                    balance: 0
+  /accounts/{accountId}/balance:
+    parameters:
+      -
+        name: "accountId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/AccountId"
+    get:
+      operationId: "getBalance"
+      summary: "Read the current account balance"
+      responses:
+        "200":
+          description: "Current balance"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Account"
+              examples:
+                balance:
+                  value:
+                    accountId: "b54be8e0-91c6-4d9c-bc02-da002dfabf41"
+                    balance: 7500
+        "400":
+          description: "Malformed account ID"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                INVALID_REQUEST:
+                  value:
+                    code: "INVALID_REQUEST"
+                    message: "Account ID must be a UUID."
+        "404":
+          description: "An account does not exist"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  value:
+                    code: "ACCOUNT_NOT_FOUND"
+                    message: "The specified account does not exist."
+  /accounts/{accountId}/deposits:
+    parameters:
+      -
+        name: "accountId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/AccountId"
+    post:
+      operationId: "deposit"
+      summary: "Deposit money into an account"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/DepositRequest"
+            examples:
+              deposit:
+                value:
+                  amount: 10000
+      responses:
+        "200":
+          description: "Deposit applied"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Account"
+              examples:
+                deposited:
+                  value:
+                    accountId: "b54be8e0-91c6-4d9c-bc02-da002dfabf41"
+                    balance: 10000
+        "400":
+          description: "Invalid request"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                INVALID_REQUEST:
+                  value:
+                    code: "INVALID_REQUEST"
+                    message: "Amount must be a positive integer."
+        "404":
+          description: "An account does not exist"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  value:
+                    code: "ACCOUNT_NOT_FOUND"
+                    message: "The specified account does not exist."
+        "409":
+          description: "The resulting balance would exceed the supported maximum. Balances remain unchanged."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                BALANCE_LIMIT_EXCEEDED:
+                  value:
+                    code: "BALANCE_LIMIT_EXCEEDED"
+                    message: "The resulting balance would exceed the supported maximum."
+  /transfers:
+    post:
+      operationId: "transfer"
+      summary: "Transfer money between two accounts"
+      description: "The account IDs must be distinct. Check available funds and update both balances atomically, including when requests overlap. A transfer may leave the source balance at zero. If the source has insufficient funds, return 409 and leave both balances unchanged."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/TransferRequest"
+            examples:
+              succeeds:
+                value:
+                  fromAccountId: "b54be8e0-91c6-4d9c-bc02-da002dfabf41"
+                  toAccountId: "e1b539e1-0ac9-4f73-9fe8-51a7f68c4378"
+                  amount: 2500
+              refused:
+                value:
+                  fromAccountId: "b54be8e0-91c6-4d9c-bc02-da002dfabf41"
+                  toAccountId: "e1b539e1-0ac9-4f73-9fe8-51a7f68c4378"
+                  amount: 12500
+      responses:
+        "200":
+          description: "Transfer applied. Balances reflect the completed transfer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/TransferResult"
+              examples:
+                transferred:
+                  value:
+                    fromAccountId: "b54be8e0-91c6-4d9c-bc02-da002dfabf41"
+                    toAccountId: "e1b539e1-0ac9-4f73-9fe8-51a7f68c4378"
+                    amount: 2500
+                    fromBalance: 7500
+                    toBalance: 4500
+        "400":
+          description: "Malformed request, nonpositive amount, or identical account IDs"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                invalidAmount:
+                  value:
+                    code: "INVALID_REQUEST"
+                    message: "Amount must be a positive integer."
+                sameAccount:
+                  value:
+                    code: "SAME_ACCOUNT"
+                    message: "Source and destination accounts must be different."
+        "404":
+          description: "An account does not exist"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  value:
+                    code: "ACCOUNT_NOT_FOUND"
+                    message: "The specified account does not exist."
+        "409":
+          description: "Insufficient funds or destination balance limit exceeded. Both balances remain unchanged."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                insufficientFunds:
+                  value:
+                    code: "INSUFFICIENT_FUNDS"
+                    message: "The source account has insufficient funds."
+                balanceLimit:
+                  value:
+                    code: "BALANCE_LIMIT_EXCEEDED"
+                    message: "The resulting balance would exceed the supported maximum."
+components:
+  schemas:
+    AccountId:
+      type: "string"
+      format: "uuid"
+    Amount:
+      type: "integer"
+      format: "int64"
+      minimum: 1
+      maximum: 9007199254740991
+      description: "Positive amount in minor currency units"
+    Balance:
+      type: "integer"
+      format: "int64"
+      minimum: 0
+      maximum: 9007199254740991
+      description: "Balance in minor currency units"
+    Account:
+      type: "object"
+      additionalProperties: false
+      required: ["accountId", "balance"]
+      properties:
+        accountId:
+          $ref: "#/components/schemas/AccountId"
+        balance:
+          $ref: "#/components/schemas/Balance"
+    DepositRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["amount"]
+      properties:
+        amount:
+          $ref: "#/components/schemas/Amount"
+    TransferRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["fromAccountId", "toAccountId", "amount"]
+      properties:
+        fromAccountId:
+          $ref: "#/components/schemas/AccountId"
+        toAccountId:
+          $ref: "#/components/schemas/AccountId"
+        amount:
+          $ref: "#/components/schemas/Amount"
+    TransferResult:
+      type: "object"
+      additionalProperties: false
+      required: ["fromAccountId", "toAccountId", "amount", "fromBalance", "toBalance"]
+      properties:
+        fromAccountId:
+          $ref: "#/components/schemas/AccountId"
+        toAccountId:
+          $ref: "#/components/schemas/AccountId"
+        amount:
+          $ref: "#/components/schemas/Amount"
+        fromBalance:
+          $ref: "#/components/schemas/Balance"
+        toBalance:
+          $ref: "#/components/schemas/Balance"
+    Error:
+      type: "object"
+      additionalProperties: false
+      required: ["code", "message"]
+      properties:
+        code:
+          type: "string"
+          enum: ["INVALID_REQUEST", "ACCOUNT_NOT_FOUND", "SAME_ACCOUNT", "INSUFFICIENT_FUNDS", "BALANCE_LIMIT_EXCEEDED"]
+        message:
+          type: "string"
